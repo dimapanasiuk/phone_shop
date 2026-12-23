@@ -198,6 +198,8 @@ class OrderService:
         await self.session.commit()
         return 201, body
 
+    # REVIEW 4: списки без пагинации (здесь, list_admin_orders, list_admin_products): вся история
+    # в память и в один ответ. В каталоге пагинация есть; добавить позже — сломать контракт.
     async def list_own_orders(self, user_id: UUID) -> list[dict[str, Any]]:
         orders = (
             await self.session.scalars(

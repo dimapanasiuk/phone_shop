@@ -9,6 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from db.base import Base
 
 
+# REVIEW 3: записи не чистятся, таблица только растёт, а в response_body лежат адрес и телефон.
+# Нужен срок жизни ключа (например, 24 часа) и фоновая очистка по created_at (с индексом).
 class IdempotencyRecord(Base):
     __tablename__ = "idempotency_records"
     __table_args__ = (UniqueConstraint("user_id", "key", name="uq_idempotency_records_user_key"),)
