@@ -6,6 +6,9 @@ import jwt
 
 from config import get_settings
 
+JWT - payload
+
+Opaque - random string
 
 # REVIEW 12: в токене только sub, роль читается из БД на каждый запрос — для монолита это плюс
 # (отзыв мгновенный). При разделении всем сервисам нужен доступ к users. А HS256 — общий секрет:
@@ -16,7 +19,7 @@ from config import get_settings
 def create_access_token(subject: UUID) -> str:
     settings = get_settings()
     expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
-    payload: dict[str, Any] = {"sub": str(subject), "exp": expire}
+    payload: dict[str, Any] = {"sub": str(subject), "exp": expire, role: "", userdata: ""}
     return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
 
 

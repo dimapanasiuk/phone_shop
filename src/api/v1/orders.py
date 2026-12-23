@@ -101,7 +101,8 @@ async def pay_order(
     )
     return JSONResponse(status_code=status_code, content=body)
 
-
+@OnlyAdmin()
+@OnlyOwner() DB CALL
 @router.post("/{order_id}/cancel", response_model=OrderRead)
 async def cancel_order(
     order_id: UUID,

@@ -14,7 +14,7 @@ from models.order import Order, OrderItem
 from models.user import User
 from services.cart_service import CartService
 from services.idempotency_service import IdempotencyService, hash_request_body
-from utils.exceptions import ConflictError, NotFoundError, PriceChangedError
+from utils.exceptions import ConflictError, NotFoundError, PriceChangedError, ForbiddenError
 
 ALLOWED_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
     OrderStatus.PENDING: {OrderStatus.PAID, OrderStatus.CANCELLED},
@@ -76,6 +76,13 @@ class OrderService:
     # Понадобятся резерв склада с TTL, компенсации (saga) и outbox — сейчас это избыточно.
     # Шов можно сделать уже сейчас: inventory.reserve() и carts.clear() вместо прямой
     # работы с чужими таблицами, в той же сессии и с тем же commit.
+
+
+    command: create_order : rollback delete_order (created)
+    command: reserver_produce: rollback: release_product
+    command: paymanet: rollback: refund_payment
+
+
     async def checkout(
         self,
         *,
@@ -99,6 +106,19 @@ class OrderService:
         # REVIEW 7: OrderService сам ходит в таблицы корзины и склада. Нужны репозитории с методами
         # намерения (reserve, clear): без commit, сессию получают снаружи. Сервис только
         # оркеструет сценарий — появятся границы модулей.
+
+        # try:
+        #     transaction.create()
+        order_repository.create(order, transaction)
+        cart_repository.clear(cart, transaction)
+        store_repository.reserve(variant, quantity, transaction)
+        # except IntegrityError:
+        #     transaction.rollback()
+
+
+
+
+
         cart = await self.carts._get_or_create_cart(user.id, lock=True)
         items = list(
             (

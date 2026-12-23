@@ -42,7 +42,7 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 # REVIEW 10 (теория): кто владеет транзакцией? Варианты:
-# 1) запрос (commit в dependency); 2) сценарий (Unit of Work); 3) декоратор @transactional;
+# 1) HTTP запрос (commit в dependency); 2) сценарий (Unit of Work); 3) декоратор @transactional;
 # 4) метод сервиса (как здесь); 5) autocommit; 6) «где получится».
 # Вариант 4 ломается, когда два шага должны быть атомарны: см. REVIEW 1-2.
 # Правило: выбрать один подход на проект; нижние слои не делают commit и rollback.
