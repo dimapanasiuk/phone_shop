@@ -8,6 +8,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# REVIEW 11: тесты делают TRUNCATE в базе app — той же, что у приложения; отличается только порт,
+# и README сам предлагает 5435 для dev. Один make test стирает данные. Нужна отдельная база,
+# заданная принудительно (не setdefault), и отказ стартовать, если имя не кончается на _test.
+# Лучше: одноразовый Postgres на прогон (testcontainers) с миграциями.
 os.environ["POSTGRES_PORT"] = os.environ.get("TEST_POSTGRES_PORT", "5435")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-32-bytes-minimum")
 os.environ.setdefault("POSTGRES_HOST", "localhost")

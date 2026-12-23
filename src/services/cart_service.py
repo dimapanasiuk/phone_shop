@@ -102,6 +102,8 @@ class CartService:
         loaded = await self._load_cart(cart.id)
         return self._to_cart_read(loaded)
 
+    # REVIEW 5: POST прибавляет количество, поэтому ретрай после таймаута удвоит товар.
+    # Проще задавать итоговое количество: PUT /cart/items/{variant_id} идемпотентен сам по себе.
     async def add_item(self, user_id: UUID, variant_id: UUID, quantity: int) -> CartRead:
         variant = await self.session.scalar(
             select(ProductVariant)

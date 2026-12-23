@@ -58,6 +58,9 @@ def serialize_order(order: Order) -> dict[str, Any]:
 
 
 class OrderService:
+    # REVIEW 9: зависимости создаются внутри, SQL и commit тут же — фейки не подставить,
+    # расчёт суммы и проверки тестируются только через HTTP и Postgres. Передавай репозитории
+    # снаружи: сценарий проверяется unit-тестом. Блокировки всё равно проверять на Postgres.
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.carts = CartService(session)
@@ -68,6 +71,11 @@ class OrderService:
             select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
         )
 
+    # REVIEW 6: корзина, склад и заказ меняются одним commit. Для монолита это верно,
+    # но это цена будущего разделения: у сервисов с разными базами общей транзакции нет.
+    # Понадобятся резерв склада с TTL, компенсации (saga) и outbox — сейчас это избыточно.
+    # Шов можно сделать уже сейчас: inventory.reserve() и carts.clear() вместо прямой
+    # работы с чужими таблицами, в той же сессии и с тем же commit.
     async def checkout(
         self,
         *,
@@ -88,6 +96,9 @@ class OrderService:
                 body_hash=body_hash,
             )
 
+        # REVIEW 7: OrderService сам ходит в таблицы корзины и склада. Нужны репозитории с методами
+        # намерения (reserve, clear): без commit, сессию получают снаружи. Сервис только
+        # оркеструет сценарий — появятся границы модулей.
         cart = await self.carts._get_or_create_cart(user.id, lock=True)
         items = list(
             (
@@ -165,6 +176,8 @@ class OrderService:
         address = payload.shipping_address
         order = Order(
             user_id=user.id,
+            # REVIEW 19: stock уже списан — это резерв, но без TTL: неоплаченный PENDING держит товар
+            # вечно. Нужен срок жизни заказа и фоновая отмена с возвратом на склад.
             status=OrderStatus.PENDING,
             currency=currency or "RUB",
             total=total,
@@ -272,8 +285,16 @@ class OrderService:
         )
         if order is None:
             raise NotFoundError("Resource not found")
+        # REVIEW 14: тут смешаны доступ (чей заказ, какая роль) и правило «из какого статуса можно
+        # отменить». Дизайн-вопрос: какой слой за что отвечает. Пример: два метода API —
+        # cancel_by_customer (только свой и PENDING) и cancel_by_admin (PENDING или PAID), а в сервисе
+        # один cancel(order_id, allowed_from): кто и из каких статусов — решено до вызова, без ролей.
+        # Кстати, админ уже отменяет через update_status — сейчас у отмены два пути.
         is_owner = order.user_id == user.id
         is_admin = user.role == UserRole.ADMIN
+        # REVIEW 15 (лирическое): чужой заказ — 404 вместо 403. Приём законный и очень частый
+        # (не раскрывает, что заказ есть), но при отладке не понять: заказа нет или нельзя.
+        # Я бы отдавал 403. Если прятать — писать настоящую причину в лог.
         if not is_owner and not is_admin:
             raise NotFoundError("Resource not found")
         if is_owner and not is_admin and order.status != OrderStatus.PENDING:
@@ -302,6 +323,10 @@ class OrderService:
             raise NotFoundError("Resource not found")
         return serialize_order(order)
 
+    # REVIEW 8: клиент не узнаёт о смене статуса — уведомлений нет. Слать прямо отсюда нельзя:
+    # до commit можно сообщить о том, чего не будет, после — потерять сообщение при падении.
+    # Outbox: событие пишется в таблицу в той же транзакции, отдельный процесс доставляет его
+    # с повторами. Доставка «минимум один раз», получатель должен быть идемпотентным.
     async def update_status(self, order_id: UUID, status: OrderStatus) -> dict[str, Any]:
         order = await self.session.scalar(
             select(Order)

@@ -7,6 +7,12 @@ import jwt
 from config import get_settings
 
 
+# REVIEW 12: в токене только sub, роль читается из БД на каждый запрос — для монолита это плюс
+# (отзыв мгновенный). При разделении всем сервисам нужен доступ к users. А HS256 — общий секрет:
+# кто проверяет токен, тот может и выпустить админский.
+# JWT или opaque? Сейчас гибрид: JWT, но с походом в БД, как у opaque. Opaque (случайная строка,
+# данные у auth) — отзыв и logout из коробки, но каждый запрос идёт в auth или кеш. JWT с ролью
+# и RS256/EdDSA проверяется локально, но живёт до exp: нужны короткий TTL и refresh.
 def create_access_token(subject: UUID) -> str:
     settings = get_settings()
     expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
