@@ -113,6 +113,10 @@ class OrderService:
             raise ConflictError("Cart is empty")
 
         variant_ids = [item.variant_id for item in items]
+        # REVIEW 16: with_for_update() здесь очень к месту: «проверил остаток → списал» неделимо,
+        # а order_by(id) защищает от deadlock. Но подозреваю, что ты не до конца понимаешь, что он
+        # делает, — объясни своими словами: что блокируется, до каких пор, что будет без него?
+        # И закрепи тестом, который падает без with_for_update(): текущий gather этого не гарантирует.
         variants = list(
             (
                 await self.session.scalars(
@@ -176,7 +180,7 @@ class OrderService:
         address = payload.shipping_address
         order = Order(
             user_id=user.id,
-            # REVIEW 19: stock уже списан — это резерв, но без TTL: неоплаченный PENDING держит товар
+            # REVIEW 17: stock уже списан — это резерв, но без TTL: неоплаченный PENDING держит товар
             # вечно. Нужен срок жизни заказа и фоновая отмена с возвратом на склад.
             status=OrderStatus.PENDING,
             currency=currency or "RUB",
